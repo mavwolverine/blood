@@ -147,10 +147,12 @@ pub struct EndpointContract {
 /// Projects `ep` onto the existing [[Endpoint]] summary row used by [[openapi]].
 pub fn EndpointContract.to_endpoint(ep: EndpointContract) -> Endpoint {
     let row: Endpoint = route_summary(ep.method, ep.path, ep.summary).with_status(ep.status)
-    match ep.max_body {
+    let out: Endpoint = match ep.max_body {
         .Some(limit) => row.with_max_body(limit),
         .None => row,
     }
+    out.params = ep.params.clone();
+    out
 }
 
 /// Canonical contract descriptor for a `@derive(http.Api)` service (including merged mounted APIs).

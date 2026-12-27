@@ -583,12 +583,14 @@ pub struct Hit {
 /// `http.openapi` (empty for none), the `status` its handler answers on success, and an optional
 /// per-route `max_body` byte limit (`None` inherits `Config.max_body`; `Some(0)` rejects any
 /// non-empty body). The handler is the app's `match` on `http.Hit.index`.
+@derive(Show)
 pub struct Endpoint {
     pub method: Method,
     pub path: str,
     pub summary: str,
     pub status: u16,
     pub max_body: Option<u64> = Option.None,
+    pub params: Vec<ParamContract> = [],
 }
 
 /// The table's answer to a request: the index of the route that takes it, the methods the path
@@ -1300,6 +1302,31 @@ pub fn openapi(routes: Vec<Endpoint>) -> str {
     std.json.encode(std.json.ObjectBuilder.finish(move doc))
 }
 
+/// The OpenAPI parameter list for the path parameters in `params`.
+priv fn api_params(params: Vec<ParamContract>) -> buf<std.json.Value> {
+    let out = std.buf.new<std.json.Value>()
+    for p in params {
+        if p.location == .Path {
+            let kind: str = match p.type_name {
+                "u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" => "integer",
+                "f32" | "f64" => "number",
+                "bool" => "boolean",
+                _ => "string",
+            }
+            let schema = std.json.object()
+            schema.push("type", std.json.Value.Str { value: kind })
+
+            let param = std.json.object()
+            param.push("name", std.json.Value.Str { value: p.wire_name.clone() })
+            param.push("in", std.json.Value.Str { value: "path" })
+            param.push("required", std.json.Value.Bool { value: p.required })
+            param.push("schema", std.json.ObjectBuilder.finish(move schema))
+            out.push(std.json.ObjectBuilder.finish(move param))
+        }
+    }
+    out
+}
+
 /// The OpenAPI operation for one route: its success status (`reason` as the description), its
 /// `operationId` when a name spells the route, and its summary when it has one.
 priv fn api_operation(route: Endpoint) -> std.json.Value {
@@ -1316,6 +1343,10 @@ priv fn api_operation(route: Endpoint) -> std.json.Value {
     }
     if route.summary.len > 0 {
         op.push("summary", std.json.Value.Str { value: route.summary.clone() })
+    }
+    let params = api_params(route.params.clone())
+    if params.len() > 0 {
+        op.push("parameters", std.json.Value.List { items: params })
     }
     let answers: std.json.Value = std.json.ObjectBuilder.finish(move responses)
     op.push("responses", answers)
