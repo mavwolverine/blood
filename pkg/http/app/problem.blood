@@ -20,7 +20,7 @@ pub const PROBLEM_BLANK_TYPE: str = "about:blank"
 ///
 /// Empty string fields and an absent `status` are omitted on encode and default back on decode,
 /// so `std.json.decode<http.ProblemDetails>` accepts partial objects per RFC 9457 §3.1.
-@derive(Eq, Show, std.Default, std.Json)
+@derive(Eq, Show, std.Default, std.Json, std.JsonSchema)
 pub struct ProblemDetails {
     @std.Json(rename: "type", omit_empty: true) pub kind: str = "",
     @std.Json(omit_empty: true) pub title: str = "",

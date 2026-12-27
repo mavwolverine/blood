@@ -372,13 +372,14 @@ test "derive(http.Api) percent signs decode once in paths and stay verbatim in h
 @derive(http.Api)
 pub service ApiEdit {
     @http.put(path: "/{id}")
-    fn replace(input: ApiCreateTodo, id: u64) -> ApiCreateTodo
+    fn replace(input: ApiCreateTodo, id: u64) -> ApiCreateTodo fails { std.NotFound }
 }
 
-test "derive(http.Api) openapi() describes path parameters, request body, and response" {
+test "derive(http.Api) openapi() describes path parameters, request body, and responses" {
     let oa: str = ApiEdit.Http.contract().openapi()
     assert std.text.contains(oa, "\"parameters\":[{\"name\":\"id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"integer\"}}],\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$$ref\":\"#/components/schemas/http.ApiCreateTodo\"}}},\"required\":true}")
     assert std.text.contains(oa, "\"200\":{\"description\":\"OK\",\"content\":{\"application/json\":{\"schema\":{\"$$ref\":\"#/components/schemas/http.ApiCreateTodo\"}}}}")
+    assert std.text.contains(oa, "\"404\":{\"description\":\"Not Found\",\"content\":{\"application/problem+json\":{\"schema\":{\"$$ref\":\"#/components/schemas/http.ProblemDetails\"}}}}")
 }
 
 test "derive(http.Api) Root supports double-mount, hand ApiTable, form, dual raw/JSON, contract, and Url.of" {

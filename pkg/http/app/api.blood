@@ -144,6 +144,8 @@ pub struct EndpointContract {
     pub response_type: str = "",
     pub response_path: str = "",
     pub errors: Vec<str> = [],
+    /// The statuses of the fieldless errors in `errors`.
+    pub error_statuses: Vec<u16> = [],
 }
 
 /// Projects `ep` onto the existing [[Endpoint]] summary row used by [[openapi]].
@@ -155,6 +157,7 @@ pub fn EndpointContract.to_endpoint(ep: EndpointContract) -> Endpoint {
     }
     out.params = ep.params.clone();
     out.response_path = ep.response_path.clone();
+    out.error_statuses = ep.error_statuses.clone();
     out
 }
 
@@ -249,8 +252,8 @@ pub struct Api.Attrs {
         http.internal.query_write_req, http.internal.query_write_opt, http.internal.query_write_vec,
         http.internal.u32_sat_add, http.internal.u8_sat_add, http.internal.current_param_count, http.internal.require_zero_params,
         http.internal.register_leaf, http.internal.register_mount, http.internal.layout_mount,
-        http.internal.new_params, http.internal.new_errors,
-        http.internal.push_endpoint, http.internal.push_param, http.internal.push_error, http.internal.mount_endpoints,
+        http.internal.new_params, http.internal.new_errors, http.internal.new_statuses,
+        http.internal.push_endpoint, http.internal.push_param, http.internal.push_error, http.internal.push_status, http.internal.mount_endpoints,
         http.internal.make_contract, http.internal.add_schema, std.JsonSchema, http.internal.make_endpoint, http.internal.make_param, http.internal.opt_u64,
         http.internal.url_new, http.internal.url_lit, http.internal.url_param, http.internal.url_wildcard, http.internal.url_query_struct, http.internal.url_append_query,
         http.internal.url_join, http.internal.url_join_mount,

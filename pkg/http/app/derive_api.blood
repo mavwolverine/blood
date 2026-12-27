@@ -64,9 +64,11 @@ priv struct ApiUses {
     priv layout_mount: std.meta.Def,
     priv new_params: std.meta.Def,
     priv new_errors: std.meta.Def,
+    priv new_statuses: std.meta.Def,
     priv push_endpoint: std.meta.Def,
     priv push_param: std.meta.Def,
     priv push_error: std.meta.Def,
+    priv push_status: std.meta.Def,
     priv mount_endpoints: std.meta.Def,
     priv make_contract: std.meta.Def,
     priv add_schema: std.meta.Def,
@@ -192,9 +194,11 @@ priv fn da_load_uses(s: std.meta.Schema) -> ApiUses fails { std.meta.Refused } {
         layout_mount: std.meta.declared_use(s, "http.internal.layout_mount")?,
         new_params: std.meta.declared_use(s, "http.internal.new_params")?,
         new_errors: std.meta.declared_use(s, "http.internal.new_errors")?,
+        new_statuses: std.meta.declared_use(s, "http.internal.new_statuses")?,
         push_endpoint: std.meta.declared_use(s, "http.internal.push_endpoint")?,
         push_param: std.meta.declared_use(s, "http.internal.push_param")?,
         push_error: std.meta.declared_use(s, "http.internal.push_error")?,
+        push_status: std.meta.declared_use(s, "http.internal.push_status")?,
         mount_endpoints: std.meta.declared_use(s, "http.internal.mount_endpoints")?,
         make_contract: std.meta.declared_use(s, "http.internal.make_contract")?,
         add_schema: std.meta.declared_use(s, "http.internal.add_schema")?,
@@ -276,6 +280,7 @@ priv struct ApiTypes {
     priv contract_ty: std.meta.Ty,
     priv param_vec_ty: std.meta.Ty,
     priv str_vec_ty: std.meta.Ty,
+    priv u16_vec_ty: std.meta.Ty,
     priv pairs_ty: std.meta.Ty,
     priv routes_ty: std.meta.Ty,
     priv route_enum_ty: std.meta.Ty,
@@ -304,6 +309,8 @@ priv fn da_build_types(mut b: std.meta.Builder, target: std.meta.Def, u: ApiUses
     let p_ty = da_named(mut b, u.param_contract, [])
     let param_vec_ty = da_named(mut b, u.vec_def, [p_ty])
     let str_vec_ty = da_named(mut b, u.vec_def, [str_ty])
+    let u16_ty = std.meta.push_ty(mut b, std.meta.TyNode.Scalar { kind: .U16 })
+    let u16_vec_ty = da_named(mut b, u.vec_def, [u16_ty])
     let pair_ty = std.meta.push_ty(mut b, std.meta.TyNode.Tuple { items: [str_ty, str_ty] })
     let pairs_ty = da_named(mut b, u.vec_def, [pair_ty])
     let routes_ty = std.meta.push_ty(mut b, std.meta.TyNode.Emitted { item: API_ITEM_ROUTES_STRUCT })
@@ -318,7 +325,7 @@ priv fn da_build_types(mut b: std.meta.Builder, target: std.meta.Def, u: ApiUses
     let client_resp_ty = da_named(mut b, u.client_resp_ty, [])
     ApiTypes {
         bool_ty, u8_ty, u32_ty, str_ty,
-        rb_ty, resp_ty, contract_ty, param_vec_ty, str_vec_ty, pairs_ty,
+        rb_ty, resp_ty, contract_ty, param_vec_ty, str_vec_ty, u16_vec_ty, pairs_ty,
         routes_ty, route_enum_ty, url_ty, at_routes_ty, routes_pair_ty, target_ty,
         call_ty, client_ty, client_req_ty, client_resp_ty,
     }
@@ -2051,10 +2058,19 @@ priv fn da_emit_push_endpoints_body(s: std.meta.Schema, mut b: std.meta.Builder,
                     }
                 }
                 steps.push(std.meta.Step.Let { name: es_name.clone(), ty: t.str_vec_ty, value: da_call(mut b, u.new_errors, [], []) })
+                let st_name: str = "api_st_${lf.leaf_index}"
+                steps.push(std.meta.Step.Let { name: st_name.clone(), ty: t.u16_vec_ty, value: da_call(mut b, u.new_statuses, [], []) })
                 for er in lf.errors {
                     let en = da_str(mut b, er.name)
                     let es_l = std.meta.local(mut b, es_name)
                     steps.push(std.meta.Step.Do { expr: da_call(mut b, u.push_error, [], [da_inout(es_l), da_move(en)]) })
+                    // Only an error with no fields can be built here to ask for its status.
+                    if er.shape is .Struct { fields } && fields.len() == 0u64 {
+                        let err_ty = da_named(mut b, er.def, [])
+                        let value = std.meta.quote_record(mut b, er.def, [])
+                        let st_l = std.meta.local(mut b, st_name)
+                        steps.push(std.meta.Step.Do { expr: da_call(mut b, u.push_status, [err_ty], [da_inout(st_l), da_read(value)]) })
+                    }
                 }
                 let on = da_str(mut b, lf.op_name)
                 let me = da_enum(mut b, u.method_enum, lf.method_variant, [])
@@ -2076,9 +2092,10 @@ priv fn da_emit_push_endpoints_body(s: std.meta.Schema, mut b: std.meta.Builder,
                 }
                 let rp = da_str(mut b, response_path)
                 let esl = std.meta.local(mut b, es_name)
+                let stl = std.meta.local(mut b, st_name)
                 let ep = da_call(mut b, u.make_endpoint, [], [
                     da_move(on), da_read(me), da_move(pe), da_read(se), da_move(sm), da_read(pb),
-                    da_read(mb), da_read(rk), da_read(bp), da_read(ec), da_move(psl), da_move(rt), da_move(rp), da_move(esl),
+                    da_read(mb), da_read(rk), da_read(bp), da_read(ec), da_move(psl), da_move(rt), da_move(rp), da_move(esl), da_move(stl),
                 ])
                 let out_p = std.meta.param(mut b, 1u32)
                 let pre_p = std.meta.param(mut b, 0u32)

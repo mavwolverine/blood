@@ -592,6 +592,7 @@ pub struct Endpoint {
     pub max_body: Option<u64> = Option.None,
     pub params: Vec<ParamContract> = [],
     pub response_path: str = "",
+    pub error_statuses: Vec<u16> = [],
 }
 
 /// The table's answer to a request: the index of the route that takes it, the methods the path
@@ -1271,6 +1272,10 @@ priv fn write_response_conn(mut tx: std.bytes.Bytes, move a: Response, date: [u8
 /// (`201`/`Created` for a route built with `Endpoint.with_status`). A `{name}` segment stays as it
 /// is, which is OpenAPI's own path-parameter spelling.
 pub fn openapi(routes: Vec<Endpoint>, schemas: std.Map<str, std.json.Value> = std.Map.new()) -> str {
+    let listed = schemas.clone()
+    if (for route in routes { if route.error_statuses.len() > 0 { break true } } else { false }) {
+        listed.insert("http.ProblemDetails", ProblemDetails.json_schema())
+    }
     let paths = std.json.object()
     for i in 0..routes.len() {
         let path = routes[i].path
@@ -1284,7 +1289,7 @@ pub fn openapi(routes: Vec<Endpoint>, schemas: std.Map<str, std.json.Value> = st
             for j in i..routes.len() {
                 let route = routes[j]
                 if route.path.eq(path) {
-                    methods.push(std.text.lower(method_name(route.method)), api_operation(route, schemas))
+                    methods.push(std.text.lower(method_name(route.method)), api_operation(route, listed))
                 }
             }
             let by_method: std.json.Value = std.json.ObjectBuilder.finish(move methods)
@@ -1300,9 +1305,9 @@ pub fn openapi(routes: Vec<Endpoint>, schemas: std.Map<str, std.json.Value> = st
     let every: std.json.Value = std.json.ObjectBuilder.finish(move paths)
     doc.push("info", about)
     doc.push("paths", every)
-    if schemas.len() > 0 {
+    if listed.len() > 0 {
         let named = std.json.object()
-        for (name, schema) in schemas.entries() {
+        for (name, schema) in listed.entries() {
             named.push(name, schema)
         }
         let components = std.json.object()
@@ -1332,13 +1337,13 @@ priv fn api_path_param(p: ParamContract) -> std.json.Value {
 }
 
 /// JSON content described by the component schema `type_path`.
-priv fn api_json_content(type_path: str) -> std.json.Value {
+priv fn api_json_content(type_path: str, media_type: str = "application/json") -> std.json.Value {
     let schema = std.json.object()
     schema.push("$$ref", std.json.Value.Str { value: "#/components/schemas/${type_path}" })
     let media = std.json.object()
     media.push("schema", std.json.ObjectBuilder.finish(move schema))
     let content = std.json.object()
-    content.push("application/json", std.json.ObjectBuilder.finish(move media))
+    content.push(media_type, std.json.ObjectBuilder.finish(move media))
     std.json.ObjectBuilder.finish(move content)
 }
 
@@ -1385,6 +1390,18 @@ priv fn api_operation(route: Endpoint, schemas: std.Map<str, std.json.Value>) ->
     status.push_u64(route.status.to_u64())
     let described: std.json.Value = std.json.ObjectBuilder.finish(move response)
     responses.push(status, described)
+    for i in 0..route.error_statuses.len() {
+        let code = route.error_statuses[i]
+        // Two errors can answer with one status; list it once.
+        if code != route.status && !(for k in 0..i { if route.error_statuses[k] == code { break true } } else { false }) {
+            let failure = std.json.object()
+            failure.push("description", std.json.Value.Str { value: reason(code) })
+            failure.push("content", api_json_content("http.ProblemDetails", PROBLEM_MEDIA_TYPE))
+            let key: str = ""
+            key.push_u64(code.to_u64())
+            responses.push(key, std.json.ObjectBuilder.finish(move failure))
+        }
+    }
     let op = std.json.object()
     if http.derive.name_of(route.method, route.path) is .Some(name) {
         op.push("operationId", std.json.Value.Str { value: name })

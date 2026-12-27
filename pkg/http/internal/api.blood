@@ -153,6 +153,14 @@ pub fn new_params() -> Vec<http.ParamContract> { Vec.new() }
 @inline
 pub fn new_errors() -> Vec<str> { Vec.new() }
 
+/// Returns an empty list of error statuses.
+pub fn new_statuses() -> Vec<u16> { Vec.new() }
+
+/// Appends the status `err` answers with to `out`.
+pub fn push_status<E: http.Status>(mut out: Vec<u16>, err: E) {
+    out.push(http.status_of(err))
+}
+
 /// Cardinality/wildcard shape of a contract parameter (makes optional wildcards unrepresentable).
 @derive(Copy, Eq)
 pub enum ParamMode {
@@ -214,6 +222,7 @@ pub fn make_endpoint(
     move response_type: str,
     move response_path: str,
     move errors: Vec<str>,
+    move error_statuses: Vec<u16>,
 ) -> http.EndpointContract {
     http.EndpointContract {
         operation,
@@ -230,6 +239,7 @@ pub fn make_endpoint(
         response_type,
         response_path,
         errors,
+        error_statuses,
     }
 }
 
