@@ -196,7 +196,7 @@ test "gauntlet R2: Exchange middleware covers check_head, Pull streaming, BodyPl
 
 // ── R3 + Option B: pure domain service, separate T.Client over Call + Call.Loopback (U02, U03) ───
 
-@derive(std.Json, Eq, Show)
+@derive(std.Json, std.JsonSchema, Eq, Show)
 pub struct GauntletItem {
     id: u64,
     name: str,

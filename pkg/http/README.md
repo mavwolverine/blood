@@ -71,7 +71,7 @@ Write the API as a `service`. `@derive(http.Api)` generates its router and a typ
 ```blood
 namespace app
 
-@derive(std.Json, Eq, Show)
+@derive(std.Json, std.JsonSchema, Eq, Show)
 struct Note { id: u64, text: str }
 
 @derive(std.Json, std.JsonSchema)

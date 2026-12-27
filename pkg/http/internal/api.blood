@@ -212,6 +212,7 @@ pub fn make_endpoint(
     encoding: http.ParamEncoding,
     move params: Vec<http.ParamContract>,
     move response_type: str,
+    move response_path: str,
     move errors: Vec<str>,
 ) -> http.EndpointContract {
     http.EndpointContract {
@@ -227,6 +228,7 @@ pub fn make_endpoint(
         encoding,
         params,
         response_type,
+        response_path,
         errors,
     }
 }

@@ -142,6 +142,7 @@ pub struct EndpointContract {
     pub encoding: ParamEncoding = ParamEncoding.Strict,
     pub params: Vec<ParamContract> = [],
     pub response_type: str = "",
+    pub response_path: str = "",
     pub errors: Vec<str> = [],
 }
 
@@ -153,6 +154,7 @@ pub fn EndpointContract.to_endpoint(ep: EndpointContract) -> Endpoint {
         .None => row,
     }
     out.params = ep.params.clone();
+    out.response_path = ep.response_path.clone();
     out
 }
 

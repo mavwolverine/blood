@@ -591,6 +591,7 @@ pub struct Endpoint {
     pub status: u16,
     pub max_body: Option<u64> = Option.None,
     pub params: Vec<ParamContract> = [],
+    pub response_path: str = "",
 }
 
 /// The table's answer to a request: the index of the route that takes it, the methods the path
@@ -1330,16 +1331,21 @@ priv fn api_path_param(p: ParamContract) -> std.json.Value {
     std.json.ObjectBuilder.finish(move param)
 }
 
-/// A JSON request body described by the component schema `type_path`.
-priv fn api_request_body(type_path: str, required: bool) -> std.json.Value {
+/// JSON content described by the component schema `type_path`.
+priv fn api_json_content(type_path: str) -> std.json.Value {
     let schema = std.json.object()
     schema.push("$$ref", std.json.Value.Str { value: "#/components/schemas/${type_path}" })
     let media = std.json.object()
     media.push("schema", std.json.ObjectBuilder.finish(move schema))
     let content = std.json.object()
     content.push("application/json", std.json.ObjectBuilder.finish(move media))
+    std.json.ObjectBuilder.finish(move content)
+}
+
+/// A JSON request body described by the component schema `type_path`.
+priv fn api_request_body(type_path: str, required: bool) -> std.json.Value {
     let body = std.json.object()
-    body.push("content", std.json.ObjectBuilder.finish(move content))
+    body.push("content", api_json_content(type_path))
     body.push("required", std.json.Value.Bool { value: required })
     std.json.ObjectBuilder.finish(move body)
 }
@@ -1371,6 +1377,9 @@ priv fn api_push_inputs(mut op: std.json.ObjectBuilder, params: Vec<ParamContrac
 priv fn api_operation(route: Endpoint, schemas: std.Map<str, std.json.Value>) -> std.json.Value {
     let response = std.json.object()
     response.push("description", std.json.Value.Str { value: reason(route.status) })
+    if schemas.contains(route.response_path) {
+        response.push("content", api_json_content(route.response_path))
+    }
     let responses = std.json.object()
     let status: str = ""
     status.push_u64(route.status.to_u64())

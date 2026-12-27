@@ -1946,8 +1946,38 @@ priv fn da_type_path(s: std.meta.Schema, ty: std.meta.Ty) -> str {
     }
 }
 
-/// The `contract` function's body: `made`, with the schema of each body type that has a
-/// [[da_type_path]] listed on it. Mounted services' bodies are not listed.
+/// The type a success response is encoded from as JSON, if the operation returns one.
+priv fn da_json_response_ty(lf: ApiLeafPlan) -> Option<std.meta.Ty> {
+    match lf.ret_kind {
+        ApiRetKind.Json => .Some(lf.ret_ty),
+        ApiRetKind.WithJson { inner } => .Some(inner),
+        _ => .None,
+    }
+}
+
+/// Appends the step listing `ty`'s schema on the contract in `name`, when `ty` has a
+/// [[da_type_path]].
+priv fn da_emit_add_schema(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    u: ApiUses,
+    mut steps: Vec<std.meta.Step>,
+    name: str,
+    ty: std.meta.Ty,
+) {
+    let type_path: str = da_type_path(s, ty)
+    if type_path.len() > 0u64 {
+        let contract = std.meta.local(mut b, name)
+        let key = da_str(mut b, type_path)
+        let schema = std.meta.trait_call_typed(mut b, u.json_schema, "json_schema", [ty], [])
+        steps.push(std.meta.Step.Do {
+            expr: da_call(mut b, u.add_schema, [], [da_inout(contract), da_move(key), da_move(schema)]),
+        })
+    }
+}
+
+/// The `contract` function's body: `made`, with the schema of each JSON body and response type
+/// listed on it. Mounted services' types are not listed.
 priv fn da_emit_contract_body(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
@@ -1962,16 +1992,11 @@ priv fn da_emit_contract_body(
     for leaf in plan.leaves {
         for p in leaf.params {
             if p.source is .Body {
-                let type_path: str = da_type_path(s, p.ty)
-                if type_path.len() > 0u64 {
-                    let contract = std.meta.local(mut b, name)
-                    let key = da_str(mut b, type_path)
-                    let schema = std.meta.trait_call_typed(mut b, u.json_schema, "json_schema", [p.ty], [])
-                    steps.push(std.meta.Step.Do {
-                        expr: da_call(mut b, u.add_schema, [], [da_inout(contract), da_move(key), da_move(schema)]),
-                    })
-                }
+                da_emit_add_schema(s, mut b, u, mut steps, name, p.ty)
             }
+        }
+        if da_json_response_ty(leaf) is .Some(ty) {
+            da_emit_add_schema(s, mut b, u, mut steps, name, ty)
         }
     }
     let result = std.meta.local(mut b, name)
@@ -2045,10 +2070,15 @@ priv fn da_emit_push_endpoints_body(s: std.meta.Schema, mut b: std.meta.Builder,
                 let ec = da_enum(mut b, u.param_encoding, lf.encoding, [])
                 let psl = std.meta.local(mut b, ps_name)
                 let rt = da_str(mut b, lf.resp_type_name)
+                let response_path: str = match da_json_response_ty(lf) {
+                    .Some(ty) => da_type_path(s, ty),
+                    .None => "",
+                }
+                let rp = da_str(mut b, response_path)
                 let esl = std.meta.local(mut b, es_name)
                 let ep = da_call(mut b, u.make_endpoint, [], [
                     da_move(on), da_read(me), da_move(pe), da_read(se), da_move(sm), da_read(pb),
-                    da_read(mb), da_read(rk), da_read(bp), da_read(ec), da_move(psl), da_move(rt), da_move(esl),
+                    da_read(mb), da_read(rk), da_read(bp), da_read(ec), da_move(psl), da_move(rt), da_move(rp), da_move(esl),
                 ])
                 let out_p = std.meta.param(mut b, 1u32)
                 let pre_p = std.meta.param(mut b, 0u32)
