@@ -1011,7 +1011,7 @@ pub fn resolve(routes: Vec<Endpoint>, method: Method, path: str, query: str, mut
 
 /// RFC 9457 Problem Details payload returned by [[body_value]] (`422`) when decoding a JSON
 /// request body fails, preserving the underlying [[std.json.Bad]] location and expectation.
-@derive(Eq, Show, std.Json)
+@derive(Eq, Show, std.Json, std.JsonSchema)
 pub struct JsonBodyProblem {
     @std.Json(flatten: true) pub problem: ProblemDetails,
     pub at: u64,
@@ -1276,6 +1276,9 @@ pub fn openapi(routes: Vec<Endpoint>, schemas: std.Map<str, std.json.Value> = st
     if (for route in routes { if route.error_statuses.len() > 0 { break true } } else { false }) {
         listed.insert("http.ProblemDetails", ProblemDetails.json_schema())
     }
+    if (for route in routes { if api_reads_json(route) { break true } } else { false }) {
+        listed.insert("http.JsonBodyProblem", JsonBodyProblem.json_schema())
+    }
     let paths = std.json.object()
     for i in 0..routes.len() {
         let path = routes[i].path
@@ -1377,6 +1380,21 @@ priv fn api_push_inputs(mut op: std.json.ObjectBuilder, params: Vec<ParamContrac
     }
 }
 
+/// Whether `route` decodes a JSON request body, which can answer `422` ([[body_value]]).
+priv fn api_reads_json(route: Endpoint) -> bool {
+    for p in route.params { if p.location == .Body { break true } } else { false }
+}
+
+/// Adds the `status` response, a problem described by the component schema `type_path`.
+priv fn api_push_problem(mut responses: std.json.ObjectBuilder, status: u16, type_path: str) {
+    let failure = std.json.object()
+    failure.push("description", std.json.Value.Str { value: reason(status) })
+    failure.push("content", api_json_content(type_path, PROBLEM_MEDIA_TYPE))
+    let key: str = ""
+    key.push_u64(status.to_u64())
+    responses.push(key, std.json.ObjectBuilder.finish(move failure))
+}
+
 /// The OpenAPI operation for one route: its success status (`reason` as the description), its
 /// `operationId` when a name spells the route, and its summary when it has one.
 priv fn api_operation(route: Endpoint, schemas: std.Map<str, std.json.Value>) -> std.json.Value {
@@ -1390,17 +1408,17 @@ priv fn api_operation(route: Endpoint, schemas: std.Map<str, std.json.Value>) ->
     status.push_u64(route.status.to_u64())
     let described: std.json.Value = std.json.ObjectBuilder.finish(move response)
     responses.push(status, described)
+    let reads_json = api_reads_json(route)
     for i in 0..route.error_statuses.len() {
         let code = route.error_statuses[i]
-        // Two errors can answer with one status; list it once.
-        if code != route.status && !(for k in 0..i { if route.error_statuses[k] == code { break true } } else { false }) {
-            let failure = std.json.object()
-            failure.push("description", std.json.Value.Str { value: reason(code) })
-            failure.push("content", api_json_content("http.ProblemDetails", PROBLEM_MEDIA_TYPE))
-            let key: str = ""
-            key.push_u64(code.to_u64())
-            responses.push(key, std.json.ObjectBuilder.finish(move failure))
+        // Two errors can answer with one status; list it once, and leave `422` to a JSON body.
+        if code != route.status && !(code == 422 && reads_json)
+            && !(for k in 0..i { if route.error_statuses[k] == code { break true } } else { false }) {
+            api_push_problem(mut responses, code, "http.ProblemDetails")
         }
+    }
+    if reads_json {
+        api_push_problem(mut responses, 422, "http.JsonBodyProblem")
     }
     let op = std.json.object()
     if http.derive.name_of(route.method, route.path) is .Some(name) {
