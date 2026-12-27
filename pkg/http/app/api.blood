@@ -122,6 +122,7 @@ pub struct ParamContract {
     pub wire_name: str,
     pub location: ParamIn,
     pub type_name: str,
+    pub type_path: str = "",
     pub required: bool,
     pub wildcard: bool = false,
 }
@@ -162,6 +163,7 @@ pub struct ApiContract {
     pub prefix: str = "/",
     pub summary: str = "",
     pub endpoints: Vec<EndpointContract> = [],
+    pub schemas: std.Map<str, std.json.Value> = std.Map.new(),
 }
 
 /// Returns each endpoint in `c` projected to [[Endpoint]] for [[openapi]].
@@ -172,7 +174,7 @@ pub fn ApiContract.to_endpoints(c: ApiContract) -> Vec<Endpoint> {
 /// Renders a summary-level OpenAPI JSON document for `c` using [[openapi]] (via [[ApiContract.to_endpoints]]).
 pub fn ApiContract.openapi(c: ApiContract) -> str {
     let rows: Vec<Endpoint> = c.to_endpoints()
-    http.openapi(rows)
+    http.openapi(rows, c.schemas.clone())
 }
 
 /// Looks up the first endpoint in `c` whose `operation` matches `name`.
@@ -247,7 +249,7 @@ pub struct Api.Attrs {
         http.internal.register_leaf, http.internal.register_mount, http.internal.layout_mount,
         http.internal.new_params, http.internal.new_errors,
         http.internal.push_endpoint, http.internal.push_param, http.internal.push_error, http.internal.mount_endpoints,
-        http.internal.make_contract, http.internal.make_endpoint, http.internal.make_param, http.internal.opt_u64,
+        http.internal.make_contract, http.internal.add_schema, std.JsonSchema, http.internal.make_endpoint, http.internal.make_param, http.internal.opt_u64,
         http.internal.url_new, http.internal.url_lit, http.internal.url_param, http.internal.url_wildcard, http.internal.url_query_struct, http.internal.url_append_query,
         http.internal.url_join, http.internal.url_join_mount,
         http.internal.unmatched, http.internal.match_offset, http.internal.in_range,

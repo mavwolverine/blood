@@ -167,6 +167,7 @@ pub fn make_param(
     move wire_name: str,
     location: http.ParamIn,
     move type_name: str,
+    move type_path: str,
     mode: ParamMode,
 ) -> http.ParamContract {
     let (required, wildcard): (bool, bool) = match mode {
@@ -179,6 +180,7 @@ pub fn make_param(
         wire_name,
         location,
         type_name,
+        type_path,
         required,
         wildcard,
     }
@@ -250,6 +252,11 @@ pub fn make_contract<R: http.ApiTable>(move name: str, move prefix: str, move su
     let endpoints: Vec<http.EndpointContract> = Vec.new()
     R.push_endpoints("", mut endpoints)
     http.ApiContract { name, prefix, summary, endpoints }
+}
+
+/// Lists `schema` under `contract`'s schemas as `type_path`, once however often it is added.
+pub fn add_schema(mut contract: http.ApiContract, move type_path: str, move schema: std.json.Value) {
+    contract.schemas.insert(type_path, schema)
 }
 
 /// Returns an empty URL accumulator.

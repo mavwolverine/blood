@@ -202,7 +202,7 @@ pub struct GauntletItem {
     name: str,
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 pub struct GauntletNewItem {
     name: str,
 }

@@ -69,6 +69,8 @@ priv struct ApiUses {
     priv push_error: std.meta.Def,
     priv mount_endpoints: std.meta.Def,
     priv make_contract: std.meta.Def,
+    priv add_schema: std.meta.Def,
+    priv json_schema: std.meta.Def,
     priv make_endpoint: std.meta.Def,
     priv make_param: std.meta.Def,
     priv opt_u64: std.meta.Def,
@@ -195,6 +197,8 @@ priv fn da_load_uses(s: std.meta.Schema) -> ApiUses fails { std.meta.Refused } {
         push_error: std.meta.declared_use(s, "http.internal.push_error")?,
         mount_endpoints: std.meta.declared_use(s, "http.internal.mount_endpoints")?,
         make_contract: std.meta.declared_use(s, "http.internal.make_contract")?,
+        add_schema: std.meta.declared_use(s, "http.internal.add_schema")?,
+        json_schema: std.meta.declared_use(s, "std.JsonSchema")?,
         make_endpoint: std.meta.declared_use(s, "http.internal.make_endpoint")?,
         make_param: std.meta.declared_use(s, "http.internal.make_param")?,
         opt_u64: std.meta.declared_use(s, "http.internal.opt_u64")?,
@@ -1929,6 +1933,51 @@ priv fn da_emit_layout_body(mut b: std.meta.Builder, u: ApiUses, t: ApiTypes, pl
     da_let(mut b, "api_lc", t.u32_ty, after_leaves, inner)
 }
 
+/// The full name of a plain struct or enum (`app.NewNote`), or `""` for any other type.
+priv fn da_type_path(s: std.meta.Schema, ty: std.meta.Ty) -> str {
+    if ty.id >= s.types.len() { return "" }
+    match s.types[ty.id] {
+        std.meta.TyNode.Named { def, args } => {
+            if args.len() > 0u64 { return "" }
+            let std.meta.DefInfo { path, .. } = std.meta.def_info(s, def)
+            path
+        },
+        _ => "",
+    }
+}
+
+/// The `contract` function's body: `made`, with the schema of each body type that has a
+/// [[da_type_path]] listed on it. Mounted services' bodies are not listed.
+priv fn da_emit_contract_body(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    u: ApiUses,
+    t: ApiTypes,
+    plan: ApiServicePlan,
+    made: std.meta.Expr,
+) -> std.meta.Expr {
+    let name: str = "api_contract"
+    let steps: Vec<std.meta.Step> = []
+    steps.push(std.meta.Step.Let { name: name.clone(), ty: t.contract_ty, value: made })
+    for leaf in plan.leaves {
+        for p in leaf.params {
+            if p.source is .Body {
+                let type_path: str = da_type_path(s, p.ty)
+                if type_path.len() > 0u64 {
+                    let contract = std.meta.local(mut b, name)
+                    let key = da_str(mut b, type_path)
+                    let schema = std.meta.trait_call_typed(mut b, u.json_schema, "json_schema", [p.ty], [])
+                    steps.push(std.meta.Step.Do {
+                        expr: da_call(mut b, u.add_schema, [], [da_inout(contract), da_move(key), da_move(schema)]),
+                    })
+                }
+            }
+        }
+    }
+    let result = std.meta.local(mut b, name)
+    da_fold(mut b, move steps, result)
+}
+
 priv fn da_emit_push_param_step(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
@@ -1944,9 +1993,10 @@ priv fn da_emit_push_param_step(
     let wn = da_str(mut b, wire_name)
     let le = da_enum(mut b, u.param_in, loc_var, [])
     let tn = da_str(mut b, da_type_name(s, p.ty, 0u64))
+    let tp = da_str(mut b, da_type_path(s, p.ty))
     let pm_var: str = if wc_flag { "Wildcard" } else if req_flag { "Required" } else { "Optional" }
     let pm = da_enum(mut b, u.param_mode, pm_var, [])
-    let pc = da_call(mut b, u.make_param, [], [da_move(pn), da_move(wn), da_read(le), da_move(tn), da_read(pm)])
+    let pc = da_call(mut b, u.make_param, [], [da_move(pn), da_move(wn), da_read(le), da_move(tn), da_move(tp), da_read(pm)])
     let ps_l = std.meta.local(mut b, ps_name)
     std.meta.Step.Do { expr: da_call(mut b, u.push_param, [], [da_inout(ps_l), da_move(pc)]) }
 }
@@ -2904,7 +2954,8 @@ priv fn da_build_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.met
     let cb_n = da_str(mut b, plan.short_name)
     let cb_p = da_str(mut b, plan.prefix)
     let cb_s = da_str(mut b, plan.summary)
-    let contract_body = da_call(mut b, u.make_contract, [t.routes_ty], [da_move(cb_n), da_move(cb_p), da_move(cb_s)])
+    let made = da_call(mut b, u.make_contract, [t.routes_ty], [da_move(cb_n), da_move(cb_p), da_move(cb_s)])
+    let contract_body = da_emit_contract_body(s, mut b, u, t, plan, made)
     let item_contract = std.meta.Item.Fn {
         name: "${plan.short_name}.Http.contract",
         params: [],

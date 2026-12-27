@@ -74,7 +74,7 @@ namespace app
 @derive(std.Json, Eq, Show)
 struct Note { id: u64, text: str }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 struct Note.Draft { text: str }
 
 @derive(http.Api)

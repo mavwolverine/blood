@@ -46,12 +46,12 @@ pub struct ApiTodo {
     limit: u64,
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 pub struct ApiCreateTodo {
     title: str,
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 pub struct ApiSearchReq {
     needle: str,
 }
@@ -367,6 +367,17 @@ test "derive(http.Api) percent signs decode once in paths and stay verbatim in h
         assert todo.tenant == "100%20%ZZ"
         assert todo.sid == "100%20%ZZ"
     }
+}
+
+@derive(http.Api)
+pub service ApiEdit {
+    @http.put(path: "/{id}")
+    fn replace(input: ApiCreateTodo, id: u64) -> str
+}
+
+test "derive(http.Api) openapi() lists path parameters before the request body" {
+    let oa: str = ApiEdit.Http.contract().openapi()
+    assert std.text.contains(oa, "\"parameters\":[{\"name\":\"id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"integer\"}}],\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$$ref\":\"#/components/schemas/http.ApiCreateTodo\"}}},\"required\":true}")
 }
 
 test "derive(http.Api) Root supports double-mount, hand ApiTable, form, dual raw/JSON, contract, and Url.of" {
